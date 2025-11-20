@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: task-manager-backend
+    env: node
+    plan: free
+    branch: main
+    buildCommand: cd backend && npm install
+    startCommand: cd backend && npm start
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      # Do NOT store secrets here in the repo. Use Render dashboard to set these:
+      # - key: MONGODB_URI
+      #   fromService: your-mongodb-service
+      # - key: JWT_SECRET
+      #   value: <set in Render dashboard>

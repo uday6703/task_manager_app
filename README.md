@@ -118,6 +118,11 @@ cp .env.example .env
 REACT_APP_API_URL=http://localhost:5000/api
 ```
 
+Vercel (production) notes:
+- In the Vercel dashboard for your frontend project, go to **Settings → Environment Variables** and add:
+   - `REACT_APP_API_URL` = `https://task-manager-backend-1-xexb.onrender.com/api`
+- Remember Vercel injects env vars at build time — after adding or changing an env var, trigger a redeploy so the new value is used.
+
 5. Start the development server:
 ```bash
 npm start
@@ -352,6 +357,74 @@ cd frontend
 docker build -t task-manager-frontend .
 docker run -p 3000:3000 task-manager-frontend
 ```
+
+## Deploy Backend to Render
+
+Follow these steps to deploy the backend on Render (https://render.com):
+
+- **1. Connect repository**: In the Render dashboard, create a new **Web Service** and connect your GitHub/GitLab repository (`task-manager-app`).
+- **2. Choose branch**: Select the `main` branch (or the branch you want to deploy).
+- **3. Build & Start commands**: Set the build command to `cd backend && npm install` and the start command to `cd backend && npm start` (or leave blank if Render auto-detects).
+- **4. Health check**: Set the health check path to `/api/health`.
+- **5. Environment variables (REQUIRED)**: In Render's dashboard for the service, set the following environment variables (do not commit secrets to the repo):
+   - `MONGODB_URI` = your MongoDB connection string (Atlas or other managed MongoDB)
+   - `JWT_SECRET` = a strong secret for signing JWTs
+   - `JWT_EXPIRE` = optional, e.g. `7d`
+   - `NODE_ENV` = `production`
+- **6. Optional: Use `render.yaml`**: This repo includes a `render.yaml` configured for the backend service. You can use it for one-click deploy or to keep Render in sync with this repo. The file sets build/start commands and a health check path.
+- **7. Deploy**: Deploy the service. Render will set `PORT` automatically and your app will read it via `process.env.PORT`.
+
+Notes:
+- Do not store secret values in the repository. Use Render's dashboard secrets UI.
+- Make sure `MONGODB_URI` points to a production-ready MongoDB (Atlas) and allows connections from Render.
+- The backend has a `/api/health` route used for health checks.
+
+Role-based access
+-----------------
+
+This project supports two roles: `user` and `admin`.
+
+- **Default**: new users are created with role `user`.
+- **Admin**: admins can view all tasks and delete any task. Regular users can only manage their own tasks.
+
+Promote a user to admin (manual)
+--------------------------------
+
+If you prefer to promote the first user manually in the database (recommended for initial setup), use one of the following approaches.
+
+MongoDB shell / Atlas (replace placeholders):
+
+```js
+use <your-db-name>
+db.users.updateOne({ _id: ObjectId("<USER_ID>") }, { $set: { role: 'admin' } })
+```
+
+MongoDB Atlas UI: open your cluster → Collections → find the `users` collection → locate the user document → edit the `role` field to `admin`.
+
+Using Mongoose (temporary script)
+
+```js
+// run with node promote.js (create a small script in the project root)
+const mongoose = require('mongoose');
+const User = require('./backend/models/User');
+
+async function promote(userId) {
+   await mongoose.connect(process.env.MONGODB_URI);
+   const user = await User.findById(userId);
+   if (!user) throw new Error('User not found');
+   user.role = 'admin';
+   await user.save();
+   console.log('Promoted', user.email);
+   process.exit(0);
+}
+
+promote('<USER_ID>').catch(err => { console.error(err); process.exit(1); });
+```
+
+Notes:
+- Do not expose role change endpoints publicly — this project includes an admin-only endpoint (`PUT /api/user/:id/role`) which requires an admin token. Use this endpoint only from a trusted admin account.
+- After promoting a user, that account can manage tasks across the system as an admin.
+
 
 ## 👤 Default Test User
 
